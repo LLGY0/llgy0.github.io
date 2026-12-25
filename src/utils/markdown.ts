@@ -107,11 +107,52 @@ export function initMarkdownActions() {
         // 2. 处理折叠按钮点击
         if (target.classList.contains("collapse-btn") || target.closest(".collapse-btn")) {
             const btn = target.classList.contains("collapse-btn") ? target : target.closest(".collapse-btn");
-            const codeBlock = btn?.closest(".expressive-code");
+            const codeBlock = btn?.closest(".frame");
             if (codeBlock) {
                 codeBlock.classList.toggle("collapsed");
                 codeBlock.classList.toggle("expanded");
             }
         }
+
+        // 3. 处理笔记页标题折叠（仅作用于带 collapsible-headings 的容器）
+        if (!target.closest("a")) {
+            const heading = target.closest("h1, h2, h3, h4, h5, h6");
+            if (
+                heading &&
+                heading.closest(".collapsible-headings") &&
+                heading.parentElement?.tagName === "SECTION"
+            ) {
+                heading.parentElement.classList.toggle("expanded");
+            }
+        }
     });
+
+    // 4. 点击页内锚点（右侧目录、正文引用）时，展开目标所在的折叠分组
+    document.addEventListener(
+        "click",
+        function (e: MouseEvent) {
+            const target = e.target as Element | null;
+            if (!target) return;
+            const anchor = target.closest('a[href^="#"]');
+            const href = anchor?.getAttribute("href");
+            if (!href || href === "#" || href.length < 2) return;
+            let id = href.slice(1);
+            try {
+                id = decodeURIComponent(id);
+            } catch {
+                return;
+            }
+            const el = document.getElementById(id);
+            const container = el?.closest(".collapsible-headings");
+            if (!el || !container) return;
+            let node: Element | null = el;
+            while (node && node !== container && container.contains(node)) {
+                if (node.tagName === "SECTION") {
+                    node.classList.add("expanded");
+                }
+                node = node.parentElement;
+            }
+        },
+        true,
+    );
 }

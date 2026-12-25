@@ -20,8 +20,8 @@ export function pluginCollapseButton() {
                     if (!classNames.includes("collapsible")) {
                         classNames.push("collapsible");
                     }
-                    if (!classNames.includes("expanded")) {
-                        classNames.push("expanded");
+                    if (!classNames.includes("collapsed")) {
+                        classNames.push("collapsed");
                     }
                     node.properties.className = classNames;
 

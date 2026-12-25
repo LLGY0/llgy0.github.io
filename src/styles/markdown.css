@@ -3,8 +3,15 @@
 .custom-md {
     h1 {
         @apply text-3xl;
+        line-height: 1;      /* 行间距 */
+        margin-top: 1.2rem;     /* 段落间距 */
+        margin-bottom: 1rem;
     }
-
+    h2 {
+        line-height: 1;
+        margin-top: 1.2rem;
+        margin-bottom: 1rem;
+    }
     h1, h2, h3, h4, h5, h6 {
         .anchor {
             @apply transition! -m-0.5! ml-[0.2ch]! p-0.5! select-none! opacity-0! no-underline!;
@@ -70,16 +77,16 @@
     .collapse-btn-icon {
         @apply absolute top-1/2 left-1/2 transition -translate-x-1/2 -translate-y-1/2 w-3 h-3 fill-current pointer-events-none;
     }
-    .expressive-code.collapsed .collapse-icon {
+    .expressive-code .frame.collapsed .collapse-icon {
         @apply -rotate-90;
     }
-    .expressive-code.collapsed pre {
+    .expressive-code .frame.collapsed pre {
         @apply max-h-[5.5rem] overflow-hidden;
     }
-    .expressive-code.collapsed .frame {
+    .expressive-code .frame.collapsed {
         @apply relative;
     }
-    .expressive-code.collapsed .frame::before {
+    .expressive-code .frame.collapsed::before {
         content: "";
         @apply absolute bottom-0 left-0 right-0 h-12 bg-linear-to-t from-(--codeblock-bg) to-transparent pointer-events-none z-10;
     }
@@ -165,4 +172,29 @@
 .custom-md .expressive-code ul li::marker,
 .custom-md .expressive-code ol li::marker {
     @apply text-inherit;
+}
+
+/* 笔记页标题折叠（只作用于带 collapsible-headings 的 Markdown 容器） */
+.custom-md.collapsible-headings section:has(> :is(h1, h2, h3, h4, h5, h6)) > :is(h1, h2, h3, h4, h5, h6) {
+    cursor: pointer;
+}
+
+.custom-md.collapsible-headings section:has(> :is(h1, h2, h3, h4, h5, h6)):not(.expanded) > :not(h1, h2, h3, h4, h5, h6) {
+    display: none;
+}
+
+.custom-md.collapsible-headings section:has(> :is(h1, h2, h3, h4, h5, h6)) > :is(h1, h2, h3, h4, h5, h6)::before {
+    content: "▸";
+    display: inline-block;
+    width: 1em;
+    margin-right: 0.25em;
+    color: var(--primary);
+    font-size: 0.75em;
+    line-height: 1;
+    vertical-align: middle;
+    transition: transform 0.2s ease;
+}
+
+.custom-md.collapsible-headings section.expanded:has(> :is(h1, h2, h3, h4, h5, h6)) > :is(h1, h2, h3, h4, h5, h6)::before {
+    transform: rotate(90deg);
 }

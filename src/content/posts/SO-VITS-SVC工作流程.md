@@ -11,6 +11,7 @@ tags:
 draft: false
 ---
 部分内容取自bilibili@羽毛布团  
+SO-VITS-SVC工作流程：0、事前准备；1、预处理（重采样、确定编码器、确定f0预测器）；2、训练（主模型训练、扩散模型训练）；3、推理    
 # 0.0 事前准备
 租机平台：Autodl  
 使用软件：sovits4.1-stable  
@@ -18,11 +19,11 @@ draft: false
 参考视频：https://www.bilibili.com/video/BV1So4y1g7He/  
 参考文档：https://www.yuque.com/kisspielengniaoniao/dp89hz/vh4vfw4s743rdx3q
 ## 0.1 编码器确定
-编码器,默认vec768l12,不推荐ver25619,不提供基于该模型训练,如需要可拉取其他镜像  
+默认vec768l12，个人试过whipser，个人感觉咬字没有显著提升（可能是监听设备不够高级+人声切割的不行）
 vec256l9: ContentVec(256Layer9)，旧版本叫v1，So-VITS-SVC 4.0的基础版本，暂不支持扩散模型(不推荐)  
 vec768l12: 特征输入更换为ContentVec的第12层Transformer输出，更还原音色，支持响度嵌入(768特有口胡)  
-hubertsoft: So-VITS-SVC 3.0使用的编码器，咬字更为准确，但可能存在音色泄露问题(一个模型只训练一哥声音应该能很好地避免这个问题(?)  
-whipser: 咬字更为准确,但是音色还原度不如vec，更吃配置。注意这个编码器需求单个训练数据的长度需要小于30s  
+hubertsoft: So-VITS-SVC 3.0使用的编码器，咬字更为准确，但可能存在音色泄露问题(一个模型只训练一声音应该能很好地避免这个问题(?)  
+whipser: 咬字更为准确，但是音色还原度不如vec，更吃配置。注意这个编码器需求单个训练数据的长度需要小于30s  
 cnhubertlarge：hubertsoft的优化与更支持中文版本
 ## 0.2 f0预测器确定
 rmvpe：crepe的完全上位替代，推荐使用  
@@ -57,11 +58,41 @@ webui项目地址：https://github.com/SUC-DriverOld/MSST-WebUI
 ## 1.2 Pymss Studio（更新工作流模型）
 人声分离模型：model_bs_roformer_ep_317_sdr_12.9755  
 和声分离模型：bs_roformer_karaoke_anvuew  
-去混响模型：dereverb_mel_band_roformer_mono_anvuew   
-降噪模型：denoise_mel_band_roformer_aufr33_sdr_27.9959   
+去混响模型：dereverb_mel_band_roformer_mono_anvuew（专注于混响去除，可能削弱高频细节）或dereverb_echo_mel_band_roformer_sdr_13.4843_v2（更温和，但推理成品可能不太理想）   
+降噪模型（可选）：denoise_mel_band_roformer_aufr33_sdr_27.9959   
 ## 1.3 音频切分
-音频切片至5～15s，音量调整至-9～-6dB（如果你使用 Whisper-ppg 声音编码器进行训练，所有的切片长度必须小于30s）
-
+使用软件：官方自带auto_slicer.py  
+需求：音频切片至5～15s，音量调整至-9～-6dB（如果你使用 Whisper-ppg 声音编码器进行训练，所有的切片长度必须小于30s）
+```bash
+import os
+from auto_slicer import AutoSlicer
+input_dir = r"源声位置"
+output_root = r"切片位置"
+os.makedirs(output_root, exist_ok=True)
+slicer = AutoSlicer()
+wav_files = [
+    f for f in os.listdir(input_dir)
+    if f.lower().endswith(".wav") and os.path.isfile(os.path.join(input_dir, f))
+]
+print(f"共发现 {len(wav_files)} 个 wav 文件")
+for idx, filename in enumerate(wav_files, 1):
+    song_name = os.path.splitext(filename)[0]
+    song_output_dir = os.path.join(output_root, song_name)
+    os.makedirs(song_output_dir, exist_ok=True)
+    print(f"[{idx}/{len(wav_files)}] 正在处理: {filename}")
+    slicer.auto_slice(
+        filename=filename,
+        input_dir=input_dir,
+        output_dir=song_output_dir,
+        max_sec=25
+    )
+    slicer.merge_short(
+        song_output_dir,
+        max_sec=25,
+        min_sec=5
+    )
+print("ok")
+```
 # 2.0 配置文件修改
 文件地址： \so-vits-svc\configs\  
 ## 2.1 主模型配置
@@ -92,14 +123,19 @@ cache_all_data：true，全部缓存
 duration：训练时音频切片时长，可根据显存大小调整，该值必须小于训练集内音频的最短时间   
 
 # 3.0 训练
-训练流程：1、预处理（重采样、确定编码器、确定f0预测器）；2、训练（主模型训练、浅扩散模型训练）；3、推理  
-## 3.1 关键指标
+## 3.1 重采样
+手动响度匹配：使用Adobe Audition，在“编辑 > 转换采样类型”中，将采样率设为 44100Hz，质量（Quality）滑块拉到最高，并勾选“前置/后置滤波器”以防止混叠噪声。完成后，再使用它的“匹配响度”功能将音量统一到安全水平，避免爆音。
+注意：若手动进行了响度匹配，则在重采样步骤加入以下代码：--skip_loudnorm 
+## 3.2 训练关键指标
 loss/g/mel：梅尔频谱重建损失；直接反映音色、频谱包络、泛音、声音细节重建效果；一般训练起点在40～50，17～14为相当像，更低为过拟合  
 loss/g/kl：KL散度损失；衡量后验编码器提取的潜在分布与先验分布之间的差异，约束内容/音色潜在空间的对齐与稳定；通常先快速下降后低位稳定于0.5～1.0（出现负数也是正常情况）   
 loss/g/fm：特征匹配损失；判别器中间层提取的“真实音频特征”和“生成音频特征”之间的 L1 距离；长期下降趋稳说明生成纹理越来越像真实数据  
 loss/g/f0（lf0）：基频/音高损失：生成或重建的F0（音高曲线）与真实F0之间的误差；越低说明音高/旋律拟合越准，跑调越少  
 loss/g/total：生成器总损失；生成器的综合优化目标，通常综合 Mel、KL、F0、对抗/特征匹配等加权项；总体应下降，允许阶段性震荡  
 loss/d/total：判别器总损失；判别器区分“真实音频”和“生成音频”的对抗损失；反映 GAN 对抗是否平衡；一般1.8～2.4之间  
+## 3.3 声码器微调
+参考微调教程:https://www.bilibili.com/video/BV1s94y177Qu  
+导出后的模型位于SingingVocoders/output_model目录下，模型名称默认为 model，可直接下载。使用时替换\so-vits-svc\pretrain\nsf_hifigan下的model文件  
 
 # 4.0 推理
 使用webui进行推理，也可以进行训练，不过用笔记本会多两个编码器  
@@ -143,3 +179,8 @@ python inference_main.py \
 | NSF 增强音域 | 0 | 12 | 治高音爆音的唯一有效参数 |
 | 切片阈值 | -50 | -50 |  |
 | 聚类混合比 | 0 | 0 | 单说话人没有聚类模型 |
+
+# 5.0 可能错误
+：Cuda版本过新  
+报错代码torch.OutofMemoryError: CUDA out of memory：显存不够，调低num process或降低配置中的batchsize  
+选择fo预测器时卡进度（进度无法到100%）：不要并行运算  

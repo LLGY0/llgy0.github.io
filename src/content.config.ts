@@ -65,7 +65,17 @@ const specCollection = defineCollection({
     schema: z.object({}),
 });
 
+const notesCollection = defineCollection({
+    loader: glob({ pattern: "**/[^_]*.{md,mdx}", base: "./src/content/notes" }),
+    schema: z.object({
+        title: z.string(),
+        description: z.string().optional().default(""),
+        draft: z.boolean().optional().default(false),
+    }),
+});
+
 export const collections = {
     posts: postsCollection,
     spec: specCollection,
+    notes: notesCollection,
 };
