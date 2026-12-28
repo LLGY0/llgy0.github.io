@@ -18,21 +18,21 @@ SO-VITS-SVC工作流程：0、事前准备；1、预处理（重采样、确定�
 参考项目仓库：https://github.com/svc-develop-team/so-vits-svc  
 参考视频：https://www.bilibili.com/video/BV1So4y1g7He/  
 参考文档：https://www.yuque.com/kisspielengniaoniao/dp89hz/vh4vfw4s743rdx3q
-## 0.1 编码器确定
-默认vec768l12，个人试过whipser，个人感觉咬字没有显著提升（可能是监听设备不够高级+人声切割的不行）
+## 编码器确定
+默认vec768l12（推荐），个人试过whipser，感觉咬字没有显著提升（最可能的原因是素材时长太少了）
 vec256l9: ContentVec(256Layer9)，旧版本叫v1，So-VITS-SVC 4.0的基础版本，暂不支持扩散模型(不推荐)  
 vec768l12: 特征输入更换为ContentVec的第12层Transformer输出，更还原音色，支持响度嵌入(768特有口胡)  
 hubertsoft: So-VITS-SVC 3.0使用的编码器，咬字更为准确，但可能存在音色泄露问题(一个模型只训练一声音应该能很好地避免这个问题(?)  
 whipser: 咬字更为准确，但是音色还原度不如vec，更吃配置。注意这个编码器需求单个训练数据的长度需要小于30s  
 cnhubertlarge：hubertsoft的优化与更支持中文版本
-## 0.2 f0预测器确定
-rmvpe：crepe的完全上位替代，推荐使用  
+## f0预测器确定
+rmvpe（推荐）：crepe的完全上位替
 crepe: 抗噪能力最强，但预处理速度很慢(数据集嘈杂推荐使用)  
 pm: 预处理速度快，但抗噪能力较弱  
 dio: 原来预处理使用的f0预测器  
 harvest: 有一定抗噪能力，预处理显存占用友好(显存小推荐使用)  
 fcpe: 性能需求低，速度快，效果还不错
-## 0.3 速查代码
+## 速查代码
 ```bash
 cd /root/autodl-tmp/workdir/so-vits-svc #目录
 python train.py -c configs/config.json -m 44k #训练
@@ -42,27 +42,23 @@ python inference_main.py -m "logs/44k/G_40000.pth" -c "configs/config.json" \
   -n "test.wav" -t 0 -s Hotaru -k 100 #推理
 python diffusion/diffusion.py -c configs/diffusion.yaml #独立扩散（4.0）
 ```
-## 0.4 其他
-问ai怎么改自己配置文件中的batch_size、learning_rate
-
-# 1.0 人声提取
+# 1.0 人声提取与音频切分
 部分教程使用UVR5或Spleeter进行人声提取，可做为备选方案  
 参考1：https://blog.csdn.net/c858845275/article/details/145998322  
 参考2：https://zhuanlan.zhihu.com/p/630115251
-## 1.1 Github镜像自带脚本
-切片工具audio-slicer。第一部分是分离背景音和人声，第二步是进行音频分割  
-项目地址：https://github.com/ZFTurbo/Music-Source-Separation-Training  
-webui项目地址：https://github.com/SUC-DriverOld/MSST-WebUI  
-工具链接：https://github.com/flutydeer/audio-slicer  
-工作流模型：1、big_betase.ckpt；2、model_mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt；3、dereverb_mel_band_roformer_less_aggressive_anvuew_sdr_18.8o5o.ckpt
-## 1.2 Pymss Studio（更新工作流模型）
-人声分离模型：model_bs_roformer_ep_317_sdr_12.9755  
-和声分离模型：bs_roformer_karaoke_anvuew  
-去混响模型：dereverb_mel_band_roformer_mono_anvuew（专注于混响去除，可能削弱高频细节）或dereverb_echo_mel_band_roformer_sdr_13.4843_v2（更温和，但推理成品可能不太理想）   
-降噪模型（可选）：denoise_mel_band_roformer_aufr33_sdr_27.9959   
-## 1.3 音频切分
-使用软件：官方自带auto_slicer.py  
-需求：音频切片至5～15s，音量调整至-9～-6dB（如果你使用 Whisper-ppg 声音编码器进行训练，所有的切片长度必须小于30s）
+## 1.1 人声提取方案1：MSST-WebUI 
+人声提取工具MSST-WebUI(目前MSST项目已停止维护，且镜像自带脚本选择的模型较老)，项目地址：https://github.com/SUC-DriverOld/MSST-WebUI  
+工作流模型：1、big_beta5e.ckpt；2、model_mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt；3、dereverb_mel_band_roformer_less_aggressive_anvuew_sdr_18.8o5o.ckpt  
+## 1.2 人声提取方案2：Pymss Studio（推荐）
+人声分离模型：model_bs_roformer_ep_317_sdr_12.9755（追求切的干净）；big_beta5e.ckpt（追求较高Fullness） ；becruily_deux.ckpt（追求最高Fullness）
+和声分离模型：bs_roformer_karaoke_anvuew（追求人声 SDR）；mel_band_roformer_karaoke_becruily.ckpt（追求人声Fullness与Bleedless）
+去混响模型：dereverb_bs_roformer_anvuew_sdr_22.5050（混响去除干净，高保真立体声）； dereverb_mel_band_roformer_mono_anvuew（去混响的能力更强，音质上限可能稍低）   
+降噪模型（可选，不建议使用）：denoise_mel_band_roformer_aufr33_sdr_27.9959   
+本项目选取：becruily_deux.ckpt + mel_band_roformer_karaoke_becruily.ckpt + dereverb_bs_roformer_anvuew_sdr_22.5050.ckpt
+## 1.3 音频切分方案1：Auto Slicer
+使用官方自带auto_slicer.py，或下载切片工具audio-slicer，一般情况下只需调整其中的Minimum Interval，歌唱素材可以调整至100甚至50  
+音频切片至5～15s，音量调整至-9～-6dB（如果你使用 Whisper-ppg 声音编码器进行训练，所有的切片长度必须小于30s）
+项目地址：https://github.com/ZFTurbo/Music-Source-Separation-Training +  https://github.com/flutydeer/audio-slicer 以下是使用代码： 
 ```bash
 import os
 from auto_slicer import AutoSlicer
@@ -93,6 +89,9 @@ for idx, filename in enumerate(wav_files, 1):
     )
 print("ok")
 ```
+## 1.4 音频切分方案2：Adobe Audition（推荐）
+直接用Audition自己修，既能控制时长，也避免完整句子被切断 
+
 # 2.0 配置文件修改
 文件地址： \so-vits-svc\configs\  
 ## 2.1 主模型配置
@@ -125,11 +124,12 @@ duration：训练时音频切片时长，可根据显存大小调整，该值必
 # 3.0 训练
 ## 3.1 重采样
 手动响度匹配：使用Adobe Audition，在“编辑 > 转换采样类型”中，将采样率设为 44100Hz，质量（Quality）滑块拉到最高，并勾选“前置/后置滤波器”以防止混叠噪声。完成后，再使用它的“匹配响度”功能将音量统一到安全水平，避免爆音。
-注意：若手动进行了响度匹配，则在重采样步骤加入以下代码：--skip_loudnorm 
+注意：若手动进行了响度匹配，则在重采样步骤加入以下代码：  
+--skip_loudnorm 
 ## 3.2 训练关键指标
 loss/g/mel：梅尔频谱重建损失；直接反映音色、频谱包络、泛音、声音细节重建效果；一般训练起点在40～50，17～14为相当像，更低为过拟合  
 loss/g/kl：KL散度损失；衡量后验编码器提取的潜在分布与先验分布之间的差异，约束内容/音色潜在空间的对齐与稳定；通常先快速下降后低位稳定于0.5～1.0（出现负数也是正常情况）   
-loss/g/fm：特征匹配损失；判别器中间层提取的“真实音频特征”和“生成音频特征”之间的 L1 距离；长期下降趋稳说明生成纹理越来越像真实数据  
+loss/g/fm：特征匹配损失；判别器中间层提取的“真实音频特征”和“生成音频特征”之间的 L1 距离    
 loss/g/f0（lf0）：基频/音高损失：生成或重建的F0（音高曲线）与真实F0之间的误差；越低说明音高/旋律拟合越准，跑调越少  
 loss/g/total：生成器总损失；生成器的综合优化目标，通常综合 Mel、KL、F0、对抗/特征匹配等加权项；总体应下降，允许阶段性震荡  
 loss/d/total：判别器总损失；判别器区分“真实音频”和“生成音频”的对抗损失；反映 GAN 对抗是否平衡；一般1.8～2.4之间  
@@ -168,7 +168,7 @@ python inference_main.py \
 | f0 预测器 | pm | rmvpe | 必须与预处理一致，见 9.1 |
 | 自动 f0 预测 | 关 | 关 | 勾了会跑调（实测） |
 | 变调 | 0 | 0 | 升调会推出训练音域 |
-| 浅扩散步数 | 一 | 100 | 满值，质量最好 |
+| 浅扩散步数 | 一 | 100 |  |
 | noise_scale | 0.4 | 0.4 → 0.25 → 0.33 | 太低杀瞬态，太高发糊 |
 | 交叉淡入长度 | 1 | 0.4（从 1 改） | 电音元凶，见 9.2 |
 | 丢弃头尾比例 | 0.75 | 保持 0.75 | 改动会吞字/断句 |
@@ -181,6 +181,6 @@ python inference_main.py \
 | 聚类混合比 | 0 | 0 | 单说话人没有聚类模型 |
 
 # 5.0 可能错误
-：Cuda版本过新  
+训练时报错cuda：Cuda版本过新  
 报错代码torch.OutofMemoryError: CUDA out of memory：显存不够，调低num process或降低配置中的batchsize  
 选择fo预测器时卡进度（进度无法到100%）：不要并行运算  
